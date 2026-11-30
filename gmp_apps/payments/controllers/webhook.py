@@ -4,6 +4,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from gmp_apps.common.serializers.response.api_response import ApiErrorSerializer
 from gmp_apps.common.swagger import SwaggerPage
 from gmp_apps.payments.views.webhook import RazorpayWebhookView
 
@@ -16,7 +17,8 @@ class RazorpayWebhookController:
             'header, never by a user token. 503 while no webhook secret is configured; 400 for a bad signature.'
         ),
         request=None,
-        responses=SwaggerPage.response(description='Webhook processed', authenticated=False),
+        responses={**SwaggerPage.response(description='Webhook processed', authenticated=False), 500: ApiErrorSerializer, 503: ApiErrorSerializer},
+        tags=['payments-webhook'],
     )
     @api_view(['POST'])
     @authentication_classes([])

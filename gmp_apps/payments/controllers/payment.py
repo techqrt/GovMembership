@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from gmp_apps.common.permissions import IsMemberRole
 from gmp_apps.common.serializer_validations import SerializerValidations
+from gmp_apps.common.serializers.response.api_response import ApiErrorSerializer
 from gmp_apps.common.serializers.request.get_all import GetAllSerializer
 from gmp_apps.common.swagger import SwaggerPage
 from gmp_apps.common.throttles import PaymentWriteThrottle
@@ -43,7 +44,9 @@ class PaymentViewController:
             'call payments/verify/. 503 when payments are not configured or Razorpay is unavailable.'
         ),
         request=InitiateActivationRequestSerializer,
-        responses=SwaggerPage.response(response=OrderResponseSerializer),
+        responses={
+            **SwaggerPage.response(response=OrderResponseSerializer), 201: SwaggerPage.envelope(None, OrderResponseSerializer), 503: ApiErrorSerializer,
+        },
     )
     @api_view(['POST'])
     @permission_classes([IsMemberRole])
@@ -74,7 +77,9 @@ class PaymentViewController:
             'applied (not eligible any more, duplicate, gateway problem). 503 when payments are not configured or Razorpay is unavailable.'
         ),
         request=InitiateTrainingRequestSerializer,
-        responses=SwaggerPage.response(response=OrderResponseSerializer),
+        responses={
+            **SwaggerPage.response(response=OrderResponseSerializer), 201: SwaggerPage.envelope(None, OrderResponseSerializer), 503: ApiErrorSerializer,
+        },
     )
     @api_view(['POST'])
     @permission_classes([IsMemberRole])
@@ -92,7 +97,7 @@ class PaymentViewController:
             'applied (for example the member is no longer eligible) it is refunded and the level does not change.'
         ),
         request=VerifyPaymentRequestSerializer,
-        responses=SwaggerPage.response(description='Payment verified successfully'),
+        responses={**SwaggerPage.response(description='Payment verified successfully'), 404: ApiErrorSerializer},
     )
     @api_view(['POST'])
     @permission_classes([IsMemberRole])
@@ -119,7 +124,7 @@ class PaymentViewController:
     @extend_schema(
         description='One of the caller\'s own payments. Another member\'s payment id is 404, the same as a missing one.',
         parameters=[OpenApiParameter('payment_id', int, required=True)],
-        responses=SwaggerPage.response(response=PaymentItemSerializer),
+        responses={**SwaggerPage.response(response=PaymentItemSerializer), 404: ApiErrorSerializer},
     )
     @api_view(['GET'])
     @permission_classes([IsMemberRole])
