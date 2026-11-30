@@ -35,4 +35,5 @@ class ProfileResponseGetSerializer(serializers.Serializer):
     declarationAccepted = serializers.BooleanField()
     declarationAcceptedAt = serializers.DateTimeField(allow_null=True)
     createdDateTime = serializers.DateTimeField()
+    trainingUnlocked = serializers.BooleanField(required=False, help_text='Returned by profile/get only: the Rs 5000 training payment has settled')
     activeApplications = ActiveApplicationsSerializer(required=False, help_text='Returned by profile/get only (not by login or update)')

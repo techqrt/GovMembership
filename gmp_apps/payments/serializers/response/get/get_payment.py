@@ -32,3 +32,12 @@ class ActivationResponseSerializer(serializers.Serializer):
     alreadyActive = serializers.BooleanField()
     canPay = serializers.BooleanField()
     message = serializers.CharField()
+
+
+class TrainingResponseSerializer(serializers.Serializer):
+    amount = serializers.CharField()
+    currency = serializers.CharField()
+    activationPaid = serializers.BooleanField()
+    trainingUnlocked = serializers.BooleanField()
+    canPay = serializers.BooleanField()
+    message = serializers.CharField()

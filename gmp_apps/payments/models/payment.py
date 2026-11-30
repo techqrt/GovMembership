@@ -52,6 +52,11 @@ class Payment(models.Model):
     def __str__(self) -> str:
         return f'Payment {self.payment_id} ({self.purpose}, {self.status})'
 
+    @staticmethod
+    def is_paid(user_id: int, purpose: str) -> bool:
+        """A settled payment of this purpose exists for the member (the single source for `paid` and `trainingUnlocked`)."""
+        return Payment.objects.filter(user_id=user_id, purpose=purpose, status=PaymentStatus.PAID).exists()
+
     @property
     def amount_paise(self) -> int:
         return int((self.amount * Decimal(100)).to_integral_value())

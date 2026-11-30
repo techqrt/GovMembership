@@ -80,5 +80,7 @@ class Constants:
     activation_already_active = 'You are already an Active member. No payment is needed'
     activation_not_eligible = 'You need the required number of verified referrals before you can activate'
     activation_already_paid = 'Activation is already paid'
+    training_not_allowed = 'Only an Active member who has paid the activation fee can pay for training'
+    training_already_paid = 'Training is already paid'
     webhook_not_configured = 'Webhook is not configured'
     webhook_signature_invalid = 'Invalid webhook signature'

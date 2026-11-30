@@ -31,8 +31,12 @@ class PaymentService:
     # ---------- what a member may pay for ----------
 
     @staticmethod
+    def amount_for(purpose: str) -> int:
+        return Configurations.training_amount_rupees if purpose == PaymentPurpose.TRAINING else Configurations.activation_amount_rupees
+
+    @staticmethod
     def activation_amount() -> int:
-        return Configurations.activation_amount_rupees
+        return PaymentService.amount_for(PaymentPurpose.ACTIVATION)
 
     @staticmethod
     def activation_blocker(user: User) -> str | None:
@@ -46,9 +50,32 @@ class PaymentService:
         return None
 
     @staticmethod
+    def training_blocker(user: User) -> str | None:
+        """Why this member cannot pay for training, or None when they can. Used at initiate AND at settle. Strict: the Rs 100
+        activation payment must have settled (an Active member who was grandfathered without paying must pay it first).
+        Permanent members are Active members of a higher tier, so they may pay once their activation payment settled."""
+        if not user.is_active:
+            return 'account is not active'
+        if user.membership_level not in (MembershipLevel.ACTIVE, MembershipLevel.PERMANENT):
+            return 'member is not Active'
+        if not Payment.is_paid(user.user_id, PaymentPurpose.ACTIVATION):
+            return 'the activation payment has not been made'
+        if Payment.is_paid(user.user_id, PaymentPurpose.TRAINING):
+            return 'training is already paid'   # a duplicate capture: refunded
+        return None
+
+    @staticmethod
+    def blocker(user: User, purpose: str) -> str | None:
+        if purpose == PaymentPurpose.ACTIVATION:
+            return PaymentService.activation_blocker(user)
+        if purpose == PaymentPurpose.TRAINING:
+            return PaymentService.training_blocker(user)
+        return 'this kind of payment is not open'
+
+    @staticmethod
     def activation_status(user: User) -> dict[str, Any]:
         """The activation card: price, eligibility and whether it is paid."""
-        paid = Payment.objects.filter(user=user, purpose=PaymentPurpose.ACTIVATION, status=PaymentStatus.PAID).exists()
+        paid = Payment.is_paid(user.user_id, PaymentPurpose.ACTIVATION)
         verified = Referral.verified_count(user.user_id)
         required = Configurations.active_referrals_required
         already_active = user.membership_level != MembershipLevel.GENERAL
@@ -71,6 +98,31 @@ class PaymentService:
             'message': message,
         }
 
+    @staticmethod
+    def training_status(user: User) -> dict[str, Any]:
+        """The training card: price, whether the member may pay, and whether training is unlocked."""
+        unlocked = Payment.is_paid(user.user_id, PaymentPurpose.TRAINING)
+        activation_paid = Payment.is_paid(user.user_id, PaymentPurpose.ACTIVATION)
+        can_pay = PaymentService.training_blocker(user) is None
+        if unlocked:
+            message = 'Training is unlocked.'
+        elif can_pay:
+            message = 'Pay the one-time training fee to unlock training.'
+        elif user.membership_level == MembershipLevel.GENERAL:
+            message = 'Training needs an Active membership first.'
+        elif not activation_paid:
+            message = 'Pay the Rs 100 activation fee first, then you can pay for training.'
+        else:
+            message = 'Training payment is not available for this account.'
+        return {
+            'amount': f'{PaymentService.amount_for(PaymentPurpose.TRAINING):.2f}',
+            'currency': Configurations.razorpay_currency,
+            'activationPaid': activation_paid,
+            'trainingUnlocked': unlocked,
+            'canPay': can_pay,
+            'message': message,
+        }
+
     # ---------- initiate ----------
 
     @staticmethod
@@ -86,38 +138,50 @@ class PaymentService:
 
     @staticmethod
     def initiate_activation(user_id: int) -> tuple[dict[str, Any], bool]:
+        return PaymentService.initiate(user_id, PaymentPurpose.ACTIVATION)
+
+    @staticmethod
+    def initiate_training(user_id: int) -> tuple[dict[str, Any], bool]:
+        return PaymentService.initiate(user_id, PaymentPurpose.TRAINING)
+
+    @staticmethod
+    def _refuse_if_blocked(user: User, purpose: str) -> None:
+        """The specific refusal for the member, in plain words (the internal reason stays internal)."""
+        if Payment.is_paid(user.user_id, purpose):
+            raise ValueError(Constants.training_already_paid if purpose == PaymentPurpose.TRAINING else Constants.activation_already_paid)
+        if purpose == PaymentPurpose.ACTIVATION and user.membership_level != MembershipLevel.GENERAL and user.is_active:
+            raise ValueError(Constants.activation_already_active)
+        if PaymentService.blocker(user, purpose) is not None:
+            raise ValueError(Constants.training_not_allowed if purpose == PaymentPurpose.TRAINING else Constants.activation_not_eligible)
+
+    @staticmethod
+    def initiate(user_id: int, purpose: str) -> tuple[dict[str, Any], bool]:
         """Returns (order data, created). A repeat call returns the open order instead of making another."""
         if not RazorpayGateway.is_configured():
             raise ServiceUnavailableError(Constants.payment_not_configured)
         with transaction.atomic():
             user = User.objects.select_for_update().get(user_id=user_id)   # one attempt at a time per member
-            if Payment.objects.filter(user=user, purpose=PaymentPurpose.ACTIVATION, status=PaymentStatus.PAID).exists():
-                raise ValueError(Constants.activation_already_paid)
-            if user.membership_level != MembershipLevel.GENERAL and user.is_active:
-                raise ValueError(Constants.activation_already_active)
-            if PaymentService.activation_blocker(user) is not None:
-                raise ValueError(Constants.activation_not_eligible)
+            PaymentService._refuse_if_blocked(user, purpose)
             window = timezone.now() - timedelta(minutes=Configurations.payment_pending_window_minutes)
             open_payment = Payment.objects.select_for_update().filter(
-                user=user, purpose=PaymentPurpose.ACTIVATION, status=PaymentStatus.PENDING,
+                user=user, purpose=purpose, status=PaymentStatus.PENDING,
                 gateway_order_id__isnull=False, created_date_time__gte=window,
             ).order_by('-payment_id').first()
             if open_payment is not None:
                 return PaymentService._order_response(open_payment), False
             # Anything else still pending is abandoned. A late capture for it can still be settled.
-            Payment.objects.filter(
-                user=user, purpose=PaymentPurpose.ACTIVATION, status=PaymentStatus.PENDING,
-            ).update(status=PaymentStatus.FAILED, failure_reason='Abandoned: a new payment was started')
+            Payment.objects.filter(user=user, purpose=purpose, status=PaymentStatus.PENDING).update(
+                status=PaymentStatus.FAILED, failure_reason='Abandoned: a new payment was started',
+            )
             payment = Payment.objects.create(
-                user=user, purpose=PaymentPurpose.ACTIVATION, amount=PaymentService.activation_amount(),
-                currency=Configurations.razorpay_currency,
+                user=user, purpose=purpose, amount=PaymentService.amount_for(purpose), currency=Configurations.razorpay_currency,
             )
         # The gateway is called after the rows are committed, never inside the transaction.
         try:
             order = RazorpayGateway.get_client().order.create(data={
                 'amount': payment.amount_paise,
                 'currency': payment.currency,
-                'receipt': f'activation_{payment.payment_id}',   # Razorpay allows 40 characters
+                'receipt': f'{purpose}_{payment.payment_id}',   # Razorpay allows 40 characters
                 'notes': {'payment_id': str(payment.payment_id), 'purpose': payment.purpose},   # no personal data
             })
         except (razorpay.errors.BadRequestError, razorpay.errors.ServerError, razorpay.errors.GatewayError) as error:
@@ -166,13 +230,18 @@ class PaymentService:
 
     @staticmethod
     def _blocker(user: User, payment: Payment) -> str | None:
-        if payment.purpose == PaymentPurpose.ACTIVATION:
-            return PaymentService.activation_blocker(user)
-        return 'this kind of payment is not open yet'   # training arrives in PAY3: until then its money is returned
+        return PaymentService.blocker(user, payment.purpose)
 
     @staticmethod
     def _apply(user: User, payment: Payment) -> None:
-        """The one place a payment changes a membership. Only activation exists; Permanent can never come from here."""
+        """The one place a payment changes anything. Activation makes a General member Active; training changes no level (it
+        only makes `trainingUnlocked` true). Permanent can never come from here."""
+        if payment.purpose == PaymentPurpose.TRAINING:
+            Notification.send(
+                user.user_id, NotificationKind.PAYMENT_UPDATE, 'Training unlocked',
+                'Your training payment was received. Training is now unlocked.', 'payment', payment.payment_id,
+            )
+            return
         User.objects.filter(user_id=user.user_id, membership_level=MembershipLevel.GENERAL).update(
             membership_level=MembershipLevel.ACTIVE,
         )

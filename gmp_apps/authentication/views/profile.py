@@ -10,6 +10,7 @@ from gmp_apps.contact_admin.models import ContactRequest
 from gmp_apps.contact_admin.models.contact_request import OPEN_STATUSES
 from gmp_apps.membership.models import PermanentApplication
 from gmp_apps.membership.models.permanent_application import ApplicationStatus
+from gmp_apps.payments.models import Payment
 
 
 class AuthenticationProfileView:
@@ -22,7 +23,8 @@ class AuthenticationProfileView:
     @Common().exception_handler
     def get_extract(self, params: GetProfileRequest) -> Response:
         user = User.objects.get(user_id=params.user_id)
-        data = {**AuthenticationUtils.profile_data(user), 'activeApplications': self.active_applications(user)}
+        data = {**AuthenticationUtils.profile_data(user), 'activeApplications': self.active_applications(user),
+                'trainingUnlocked': Payment.is_paid(user.user_id, 'training')}
         return Response(Utils.success_response_data(message=self.data_get, data=data))
 
     @staticmethod

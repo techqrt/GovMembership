@@ -426,7 +426,7 @@ class SettleTests(PaymentBase):
         self.verify(general)
         self.assertEqual(self.level(general), 'active')   # and never above Active
 
-    def test_a_training_payment_is_returned_until_training_exists(self) -> None:
+    def test_a_training_payment_without_a_settled_activation_payment_is_returned(self) -> None:
         member = self.make_member(level='active')
         payment = Payment.objects.create(user=member, purpose=PaymentPurpose.TRAINING, amount=5000)
         self.assertEqual(PaymentService.settle(payment.payment_id, GATEWAY_PAYMENT_ID), service.REFUND_OWED)

@@ -7,6 +7,7 @@ from gmp_apps.member_documents.models import MemberDocument
 from gmp_apps.member_documents.models.member_document import DocumentType
 from gmp_apps.member_documents.utils import MemberDocumentUtils
 from gmp_apps.membership.models import PermanentApplication, Referral
+from gmp_apps.payments.models import Payment
 from gmp_apps.membership.models.referral import ReferralStatus
 
 
@@ -97,6 +98,7 @@ class MembershipUtils:
             'remainingReferrals': max(required - verified, 0),
             # Reaching the required referrals only makes the member eligible: the level changes when the activation payment settles.
             'eligibleToActivate': Referral.eligible_to_activate(user),
+            'trainingUnlocked': Payment.is_paid(user.user_id, 'training'),
             'activationAmount': f'{Configurations.activation_amount_rupees:.2f}',
             'canApplyForPermanent': user.membership_level == 'active' and not has_open,
             'permanentApplication': {'applicationId': latest.application_id, 'status': latest.status} if latest else None,

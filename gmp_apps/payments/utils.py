@@ -23,7 +23,7 @@ class PaymentUtils:
         if payment.status == PaymentStatus.PAID:
             if payment.purpose == PaymentPurpose.ACTIVATION:
                 return 'Payment received. Your membership is Active.'
-            return 'Payment received.'
+            return 'Payment received. Training is unlocked.'
         return {
             PaymentStatus.PENDING: 'Waiting for the payment to be completed.',
             PaymentStatus.FAILED: 'The payment was not completed. No money was taken for this attempt.',

@@ -15,7 +15,9 @@ from gmp_apps.common.utils import Utils
 from gmp_apps.payments.dataclasses.request.create.initiate_activation import InitiateActivationRequest
 from gmp_apps.payments.dataclasses.request.create.verify_payment import VerifyPaymentRequest
 from gmp_apps.payments.dataclasses.request.get.get_activation import GetActivationRequest
+from gmp_apps.payments.dataclasses.request.create.initiate_training import InitiateTrainingRequest
 from gmp_apps.payments.dataclasses.request.get.get_payment import GetPaymentRequest
+from gmp_apps.payments.dataclasses.request.get.get_training import GetTrainingRequest
 from gmp_apps.payments.gateway import RazorpayGateway
 from gmp_apps.payments.models import Payment, PaymentStatus
 from gmp_apps.payments.service import ALREADY_APPLIED, APPLIED, PaymentService
@@ -35,6 +37,21 @@ class PaymentView:
     @Common().exception_handler
     def initiate_activation_extract(self, params: InitiateActivationRequest) -> Response:
         data, created = PaymentService.initiate_activation(user_id=params.user_id)
+        return Response(
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+            data=Utils.success_response_data(
+                message=Constants.payment_started if created else Constants.payment_reused, data=data,
+            ),
+        )
+
+    @Common().exception_handler
+    def get_training_extract(self, params: GetTrainingRequest) -> Response:
+        user = User.objects.get(user_id=params.user_id)
+        return Response(Utils.success_response_data(message=Constants.payment_data_get, data=PaymentService.training_status(user)))
+
+    @Common().exception_handler
+    def initiate_training_extract(self, params: InitiateTrainingRequest) -> Response:
+        data, created = PaymentService.initiate_training(user_id=params.user_id)
         return Response(
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
             data=Utils.success_response_data(

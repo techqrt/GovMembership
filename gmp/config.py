@@ -80,6 +80,7 @@ class Configurations:
     razorpay_webhook_secret: str = config('RAZORPAY_WEBHOOK_SECRET', default='')
     razorpay_currency: str = 'INR'
     activation_amount_rupees: int = config('ACTIVATION_AMOUNT_RUPEES', default=100, cast=int)
+    training_amount_rupees: int = config('TRAINING_AMOUNT_RUPEES', default=5000, cast=int)   # one-time training payment
     # An unpaid order older than this counts as abandoned: it no longer blocks a new one.
     # Safety net (PAY2): refund retries with exponential backoff, then an admin alert; reconcile of paid-but-unverified orders.
     payment_refund_max_attempts: int = config('PAYMENT_REFUND_MAX_ATTEMPTS', default=8, cast=int)
