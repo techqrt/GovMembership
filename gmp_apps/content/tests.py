@@ -22,6 +22,7 @@ from gmp.config import Configurations
 from gmp_apps.authentication.models import User
 from gmp_apps.content.models import ContentCategory, ContentItem
 from gmp_apps.content.models.content_item import levels_visible_to
+from gmp_apps.payments.models import Payment
 from gmp_apps.content.validators import validate_video_url
 
 PASSWORD = 'Sunrise#Valley42'
@@ -162,10 +163,13 @@ class ContentApiBase(APITestCase):
         self.counter = 0
         self.general = ContentCategory.objects.get(name='General')
 
-    def member(self, level: str = 'general') -> User:
+    def member(self, level: str = 'general', training: bool = False) -> User:
         self.counter += 1
-        return User.objects.create_user(full_name=f'Member {self.counter}', password=PASSWORD, email=f'm{self.counter}@example.com',
+        user = User.objects.create_user(full_name=f'Member {self.counter}', password=PASSWORD, email=f'm{self.counter}@example.com',
                                         email_verified=True, membership_level=level)
+        if training:   # the Rs 5000 training payment has settled: tutorials (the training content) become readable
+            Payment.objects.create(user=user, purpose='training', amount=5000, status='paid')
+        return user
 
     def staff(self, *groups: str, role: str = 'admin') -> User:
         self.counter += 1
@@ -332,16 +336,16 @@ class MemberContentApiTests(ContentApiBase):
         self.item('New post', publish_at=now - HOUR)
         self.item('Pinned old', publish_at=now - 9 * HOUR, is_pinned=True)
         self.item('Guide', content_type='tutorial', category=other, publish_at=now - 3 * HOUR, summary='step by step')
-        client = self.as_user(self.member())
-        self.assertEqual(self.titles(self.member()), ['Pinned old', 'New post', 'Guide', 'Old post'])
+        client = self.as_user(self.member(training=True))
+        self.assertEqual(self.titles(self.member(training=True)), ['Pinned old', 'New post', 'Guide', 'Old post'])
         page = client.get('/content/get_all/?limit=3').data['data']
         self.assertEqual((len(page['data']), page['totalPage']), (3, 2))
         self.assertIn('nextPageUrl', page)
-        self.assertEqual(self.titles(self.member(), f'filter_key=categoryId&filter_value={other.category_id}'), ['Guide'])
-        self.assertEqual(self.titles(self.member(), 'filter_key=type&filter_value=tutorial'), ['Guide'])
-        self.assertEqual(self.titles(self.member(), 'search_key=step'), ['Guide'])
-        self.assertEqual(self.titles(self.member(), 'search_key=Tutorials'), ['Guide'])
-        self.assertEqual(self.titles(self.member(), 'sort_by=title&sort_order=asc'), ['Guide', 'New post', 'Old post', 'Pinned old'])
+        self.assertEqual(self.titles(self.member(training=True), f'filter_key=categoryId&filter_value={other.category_id}'), ['Guide'])
+        self.assertEqual(self.titles(self.member(training=True), 'filter_key=type&filter_value=tutorial'), ['Guide'])
+        self.assertEqual(self.titles(self.member(training=True), 'search_key=step'), ['Guide'])
+        self.assertEqual(self.titles(self.member(training=True), 'search_key=Tutorials'), ['Guide'])
+        self.assertEqual(self.titles(self.member(training=True), 'sort_by=title&sort_order=asc'), ['Guide', 'New post', 'Old post', 'Pinned old'])
         self.assertEqual(set(client.get('/content/get_all/?values=contentId,title').data['data']['data'][0]), {'contentId', 'title'})
         self.assertEqual(len(client.get('/content/get_all/?from_date=01-01-20').data['data']['data']), 4)
         for bad in ('sort_by=status', 'sort_by=minLevel', 'filter_key=status&filter_value=draft', 'filter_key=minLevel&filter_value=permanent', 'page_num=9'):
@@ -375,12 +379,12 @@ class MemberContentApiTests(ContentApiBase):
             item.cover_image = ContentFile(PNG + str(index).encode(), name='x.png')
             item.save()
         client = self.as_user(self.member())
-        with self.assertNumQueries(3):  # member level, count, one page (category joined)
+        with self.assertNumQueries(4):  # member level, training paid, count, one page (category joined)
             client.get('/content/get_all/')
         first_id = ContentItem.objects.first().content_id
-        with self.assertNumQueries(2):  # member level, the item
+        with self.assertNumQueries(3):  # member level, training paid, the item
             client.get(f'/content/get/?content_id={first_id}')
-        with self.assertNumQueries(3):  # member level, counts, categories
+        with self.assertNumQueries(4):  # member level, training paid, counts, categories
             client.get('/content/category/get_all/')
 
     def test_there_is_no_way_to_write_react_comment_or_count_views(self) -> None:

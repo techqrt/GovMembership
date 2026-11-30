@@ -21,6 +21,7 @@ from gmp.config import Configurations
 from gmp_apps.authentication.models import User
 from gmp_apps.contact_admin.models import ContactCategory, ContactRequest
 from gmp_apps.content.models import ContentCategory, ContentItem
+from gmp_apps.payments.models import Payment
 from gmp_apps.dashboard import builders
 from gmp_apps.dashboard.models import DashboardSection
 from gmp_apps.membership.models import PermanentApplication, Referral
@@ -53,10 +54,13 @@ class DashboardBase(APITestCase):
         self.counter = 0
         self.general_cat = ContentCategory.objects.get(name='General')
 
-    def member(self, level: str = 'general', **extra) -> User:
+    def member(self, level: str = 'general', training: bool = False, **extra) -> User:
         self.counter += 1
-        return User.objects.create_user(full_name=f'Member Number{self.counter}', password=PASSWORD, email=f'm{self.counter}@example.com',
+        user = User.objects.create_user(full_name=f'Member Number{self.counter}', password=PASSWORD, email=f'm{self.counter}@example.com',
                                         email_verified=True, membership_level=level, **extra)
+        if training:   # the training payment settled: tutorials (the training content) are readable
+            Payment.objects.create(user=user, purpose='training', amount=5000, status='paid')
+        return user
 
     def staff(self, *groups: str, role: str = 'admin') -> User:
         self.counter += 1
@@ -186,7 +190,7 @@ class DashboardApiTests(DashboardBase):
         self.content('Expired post', 'post', publish_at=now - 3 * HOUR, expire_at=now - HOUR)
         self.content('Draft post', 'post', status='draft', publish_at=None)
         self.content('Off category', 'post', category=ContentCategory.objects.create(name='Off', is_active=False))
-        general = self.dashboard(self.member('general'))
+        general = self.dashboard(self.member('general', training=True))
         titles = lambda key: [i['title'] for i in general[key]['data']['items']]   # noqa: E731
         self.assertEqual(titles('posts'), ['Post for everyone'])
         self.assertEqual((titles('announcements'), titles('videos'), titles('tutorials'), titles('org_updates')), (['Notice'], ['Clip'], ['Guide'], ['News']))
@@ -265,7 +269,7 @@ class DashboardApiTests(DashboardBase):
             self.assertEqual(self.dashboard(member)['chatbot']['data'], {'available': True})
 
     def test_a_promotion_changes_the_dashboard_immediately(self) -> None:
-        member = self.member('general')
+        member = self.member('general', training=True)
         self.content('Active guide', 'tutorial', min_level='active')
         self.assertEqual(self.dashboard(member)['tutorials']['data']['total'], 0)
         User.objects.filter(pk=member.pk).update(membership_level='active')

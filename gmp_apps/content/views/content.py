@@ -1,4 +1,4 @@
-from django.db.models import Count
+from django.db.models import Count, QuerySet
 from rest_framework.response import Response
 
 from gmp.constants import Constants
@@ -12,11 +12,18 @@ from gmp_apps.content.dataclasses.request.get.get_categories import GetCategorie
 from gmp_apps.content.dataclasses.request.get.get_content import GetContentRequest
 from gmp_apps.content.models import ContentCategory, ContentItem
 from gmp_apps.content.utils import ContentUtils
+from gmp_apps.payments.models import Payment, PaymentPurpose
 
 
 def member_level(user_id: int) -> str:
     """The caller's CURRENT level, read from the database on every request (never from the token)."""
     return User.objects.values_list('membership_level', flat=True).get(user_id=user_id)
+
+
+def readable_content(user_id: int) -> QuerySet:
+    """Everything this caller may read, from the database on every request: their current level, and tutorials (the training
+    content) only once their training payment has settled."""
+    return ContentItem.visible_for(member_level(user_id), training_unlocked=Payment.is_paid(user_id, PaymentPurpose.TRAINING))
 
 
 class ContentItemView:
@@ -26,7 +33,7 @@ class ContentItemView:
     @Common().exception_handler
     def get_all_extract(self, params: GetAll) -> Response:
         queryset = GetAllQuery.apply(
-            ContentItem.visible_for(member_level(params.user_id)).select_related('category').defer('body'), params,
+            readable_content(params.user_id).select_related('category').defer('body'), params,
             sort_columns=ContentUtils.sort_columns,
             filter_columns=ContentUtils.filter_columns,
             search_columns=ContentUtils.search_columns,
@@ -42,8 +49,8 @@ class ContentItemView:
 
     @Common().exception_handler
     def get_extract(self, params: GetContentRequest) -> Response:
-        # Content above the caller's level, drafts, scheduled and expired items all look like missing ones.
-        item = ContentItem.visible_for(member_level(params.user_id)).select_related('category').filter(content_id=params.content_id).first()
+        # Content above the caller's level, training before its payment, drafts, scheduled and expired items all look like missing ones.
+        item = readable_content(params.user_id).select_related('category').filter(content_id=params.content_id).first()
         if item is None:
             raise NotFoundError(Constants.not_found_item)
         base = Utils.public_base_url(params.present_url)
@@ -52,7 +59,7 @@ class ContentItemView:
     @Common().exception_handler
     def get_categories_extract(self, params: GetCategoriesRequest) -> Response:
         """Categories that hold at least one item this member may read, with how many (for filters)."""
-        visible = ContentItem.visible_for(member_level(params.user_id))
+        visible = readable_content(params.user_id)
         counts = dict(visible.values_list('category_id').annotate(total=Count('content_id')).order_by())
         categories = ContentCategory.objects.filter(is_active=True, category_id__in=list(counts)).order_by('sort_order', 'name')
         data = [{'categoryId': c.category_id, 'name': c.name, 'itemCount': counts[c.category_id]} for c in categories]

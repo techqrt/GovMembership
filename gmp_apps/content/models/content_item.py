@@ -101,9 +101,12 @@ class ContentItem(models.Model):
         ).filter(Q(expire_at__isnull=True) | Q(expire_at__gt=now))
 
     @staticmethod
-    def visible_for(member_level: str, now=None) -> QuerySet:
-        """What a member of `member_level` may see. Anything above their level is not returned at all."""
-        return ContentItem.live(now).filter(min_level__in=levels_visible_to(member_level))
+    def visible_for(member_level: str, now=None, training_unlocked: bool = False) -> QuerySet:
+        """What a member of `member_level` may see. Anything above their level is not returned at all. Tutorials are the
+        training content: they are returned only when `training_unlocked` (the Rs 5000 training payment settled). The default
+        is False, so a caller that forgets the argument hides training instead of leaking it."""
+        queryset = ContentItem.live(now).filter(min_level__in=levels_visible_to(member_level))
+        return queryset if training_unlocked else queryset.exclude(content_type=ContentType.TUTORIAL)
 
     def state(self, now=None) -> str:
         now = now or timezone.now()

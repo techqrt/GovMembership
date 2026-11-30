@@ -3,7 +3,7 @@ read, takes a handful of latest items plus a total, and never exposes another me
 from collections.abc import Callable
 from typing import Any
 
-from django.db.models import Count
+from django.db.models import Count, QuerySet
 
 from gmp.config import Configurations
 from gmp_apps.chatbot.service import is_available
@@ -17,6 +17,7 @@ from gmp_apps.content.utils import ContentUtils
 from gmp_apps.membership.utils import MembershipUtils
 from gmp_apps.notifications.models import Notification
 from gmp_apps.notifications.utils import NotificationUtils
+from gmp_apps.payments.models import Payment, PaymentPurpose
 from gmp_apps.portals.models import ComplaintPortal
 from gmp_apps.portals.utils import PortalUtils
 from gmp_apps.portals.views.portal import visible_portals
@@ -34,11 +35,19 @@ class DashboardContext:
         self.base = Utils.public_base_url(request_url)
         self.limit = Configurations.dashboard_items_per_section
         self._content_counts: dict[str, int] | None = None
+        self._visible: QuerySet | None = None
+
+    def visible_content(self) -> QuerySet:
+        """What this member may read: their level, and training (tutorials) only once paid. Built once per request."""
+        if self._visible is None:
+            self._visible = ContentItem.visible_for(
+                self.user.membership_level, training_unlocked=Payment.is_paid(self.user.user_id, PaymentPurpose.TRAINING),
+            )
+        return self._visible
 
     def content_counts(self) -> dict[str, int]:
         if self._content_counts is None:
-            visible = ContentItem.visible_for(self.user.membership_level)
-            self._content_counts = dict(visible.values_list('content_type').annotate(total=Count('content_id')).order_by())
+            self._content_counts = dict(self.visible_content().values_list('content_type').annotate(total=Count('content_id')).order_by())
         return self._content_counts
 
 
@@ -58,7 +67,7 @@ def membership(context: DashboardContext) -> dict[str, Any]:
 def content_section(content_type: str) -> Callable[[DashboardContext], dict[str, Any]]:
     def build(context: DashboardContext) -> dict[str, Any]:
         items = (
-            ContentItem.visible_for(context.user.membership_level).filter(content_type=content_type)
+            context.visible_content().filter(content_type=content_type)
             .select_related('category').defer('body').order_by('-is_pinned', '-publish_at')[:context.limit]
         )
         return {'total': context.content_counts().get(content_type, 0), 'items': [ContentUtils.row(i, context.base) for i in items]}
