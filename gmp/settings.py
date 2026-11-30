@@ -162,6 +162,14 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'gmp_apps.schemes.tasks.sync_schemes',
         'schedule': Configurations.scheme_sync_interval_hours * 3600,
     },
+    'retry-owed-payment-refunds': {
+        'task': 'gmp_apps.payments.tasks.retry_owed_refunds',
+        'schedule': Configurations.payment_refund_retry_interval_minutes * 60,
+    },
+    'reconcile-pending-payments': {
+        'task': 'gmp_apps.payments.tasks.reconcile_pending_payments',
+        'schedule': Configurations.payment_reconcile_interval_minutes * 60,
+    },
     'expire-referral-invites': {
         'task': 'gmp_apps.membership.tasks.expire_referral_invites',
         'schedule': Configurations.invite_expiry_interval_minutes * 60,

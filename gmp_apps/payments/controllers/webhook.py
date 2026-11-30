@@ -11,7 +11,7 @@ from gmp_apps.payments.views.webhook import RazorpayWebhookView
 class RazorpayWebhookController:
     @extend_schema(
         description=(
-            "Razorpay's server-to-server webhook (payment.captured). Not for the apps: set this URL and its secret on the "
+            "Razorpay's server-to-server webhook (payment.captured, refund.processed, refund.failed). Not for the apps: set this URL and its secret on the "
             'Razorpay dashboard. Authenticated by the HMAC-SHA256 signature of the raw body in the X-Razorpay-Signature '
             'header, never by a user token. 503 while no webhook secret is configured; 400 for a bad signature.'
         ),

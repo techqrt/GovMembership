@@ -81,6 +81,14 @@ class Configurations:
     razorpay_currency: str = 'INR'
     activation_amount_rupees: int = config('ACTIVATION_AMOUNT_RUPEES', default=100, cast=int)
     # An unpaid order older than this counts as abandoned: it no longer blocks a new one.
+    # Safety net (PAY2): refund retries with exponential backoff, then an admin alert; reconcile of paid-but-unverified orders.
+    payment_refund_max_attempts: int = config('PAYMENT_REFUND_MAX_ATTEMPTS', default=8, cast=int)
+    payment_refund_backoff_base_seconds: int = config('PAYMENT_REFUND_BACKOFF_BASE_SECONDS', default=60, cast=int)
+    payment_refund_backoff_max_seconds: int = config('PAYMENT_REFUND_BACKOFF_MAX_SECONDS', default=6 * 3600, cast=int)
+    payment_refund_retry_interval_minutes: int = config('PAYMENT_REFUND_RETRY_INTERVAL_MINUTES', default=5, cast=int)
+    payment_reconcile_interval_minutes: int = config('PAYMENT_RECONCILE_INTERVAL_MINUTES', default=10, cast=int)
+    payment_reconcile_min_age_minutes: int = config('PAYMENT_RECONCILE_MIN_AGE_MINUTES', default=5, cast=int)
+    payment_reconcile_max_age_hours: int = config('PAYMENT_RECONCILE_MAX_AGE_HOURS', default=48, cast=int)
     payment_write_rate: str = config('PAYMENT_WRITE_RATE', default='20/min')
     payment_pending_window_minutes: int = config('PAYMENT_PENDING_WINDOW_MINUTES', default=30, cast=int)
 

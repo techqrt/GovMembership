@@ -53,8 +53,11 @@ class RazorpayWebhookView:
             logger.warning('Razorpay webhook with a body that is not a JSON object was ignored')
             return Response(Utils.success_response_data(message='Webhook ignored'))
         try:
-            if _text(event.get('event')) == 'payment.captured':   # refund events arrive with PAY2
-                self._payment_captured(_dict(event.get('payload')))
+            handler = {
+                'payment.captured': self._payment_captured, 'refund.processed': self._refund_processed, 'refund.failed': self._refund_failed,
+            }.get(_text(event.get('event')))
+            if handler:
+                handler(_dict(event.get('payload')))
         except Exception:
             logger.exception('Razorpay webhook processing failed')
             return Response(
@@ -69,6 +72,27 @@ class RazorpayWebhookView:
         the SDK, so this security check depends on nothing that can be swapped or mocked."""
         expected = hmac.new(secret.encode('utf-8'), raw_body, hashlib.sha256).hexdigest()
         return hmac.compare_digest(expected.encode('ascii'), (signature or '').strip().lower().encode('utf-8'))
+
+    @staticmethod
+    def _refund_ids(payload: dict) -> tuple[int | None, str, str, int | None]:
+        """(our payment id, refund id, gateway payment id, amount) from a refund event. Only refunds this system made carry our
+        payment id in their notes; a refund done by hand on the dashboard has none and is left alone."""
+        entity = _dict(_dict(payload.get('refund')).get('entity'))
+        raw = _dict(entity.get('notes')).get('payment_id')
+        ours = int(raw) if isinstance(raw, (str, int)) and str(raw).isdigit() and len(str(raw)) <= 18 else None
+        amount = entity.get('amount') if isinstance(entity.get('amount'), int) else None
+        return ours, _text(entity.get('id')), _text(entity.get('payment_id')), amount
+
+    def _refund_processed(self, payload: dict) -> None:
+        payment_id, refund_id, gateway_payment_id, amount = self._refund_ids(payload)
+        if payment_id and refund_id and gateway_payment_id:
+            PaymentService.record_refund_processed(payment_id, refund_id, gateway_payment_id, amount)
+
+    def _refund_failed(self, payload: dict) -> None:
+        payment_id, refund_id, _, _ = self._refund_ids(payload)
+        logger.error('Gateway reported refund %s failed (payment %s)', refund_id, payment_id)
+        if payment_id and refund_id:
+            PaymentService.record_refund_failed(payment_id, refund_id)
 
     @staticmethod
     def _payment_captured(payload: dict) -> None:
