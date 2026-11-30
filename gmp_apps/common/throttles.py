@@ -27,3 +27,13 @@ class ContactCategoryThrottle(SimpleRateThrottle):
 
     def get_cache_key(self, request: Request, view: object) -> str:
         return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+class PaymentWriteThrottle(SimpleRateThrottle):
+    """Per-member limit on starting and verifying payments (each call can reach the gateway)."""
+
+    scope = 'payment_write'
+
+    def get_cache_key(self, request: Request, view: object) -> str:
+        ident = getattr(request.user, 'pk', None) or self.get_ident(request)
+        return self.cache_format % {'scope': self.scope, 'ident': ident}

@@ -180,7 +180,7 @@ class NotificationEventTests(NotificationBase):
         Referral.on_user_verified(referred)   # second verification event: the referral is no longer pending
         self.assertEqual(Notification.objects.count(), 1)
 
-    def test_the_fifth_referral_also_announces_the_new_level(self) -> None:
+    def test_the_fifth_referral_announces_eligibility_not_a_new_level(self) -> None:
         referrer = self.member()
         for _ in range(4):
             referred = self.member()
@@ -190,16 +190,15 @@ class NotificationEventTests(NotificationBase):
         fifth = self.member()
         self.referral(referrer, fifth)
         Referral.on_user_verified(fifth)
-        self.assertEqual(self.kinds(referrer)[-2:], ['referral_verified', 'level_changed'])
-        level = Notification.objects.filter(kind='level_changed').get()
-        self.assertIn('Active', level.title)
+        self.assertEqual(self.kinds(referrer)[-2:], ['referral_verified', 'activation_eligible'])
+        self.assertFalse(Notification.objects.filter(kind='level_changed').exists())
         referrer.refresh_from_db()
-        self.assertEqual(referrer.membership_level, 'active')
+        self.assertEqual(referrer.membership_level, 'general')
 
     def test_no_level_message_for_members_who_do_not_change_level(self) -> None:
         for level in ('active', 'permanent'):
             member = self.member(level)
-            self.assertFalse(Referral.promote_if_eligible(member.user_id))
+            self.assertFalse(Referral.notify_if_eligible(member.user_id))
         self.assertFalse(Notification.objects.exists())
 
     def test_admin_approval_of_a_flagged_referral_notifies_the_referrer(self) -> None:

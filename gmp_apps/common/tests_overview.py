@@ -17,7 +17,7 @@ from gmp_apps.schemes.models import Scheme, SchemeSyncRun
 PASSWORD = 'Sunrise#Valley42'
 FAST_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
 NEW_TITLES = {
-    'Approved chatbot entries', 'Scheduled content', 'Schemes waiting for pictures/PDFs', 'Last scheme sync', 'Next scheme sync (about)',
+    'Approved chatbot entries', 'Scheduled content', 'Schemes waiting for pictures/PDFs', 'Last scheme sync', 'Next scheme sync (about)', 'Payment refunds owed',
 }
 
 
@@ -107,7 +107,7 @@ class OverviewCardTests(OverviewBase):
             'Knowledge Approvers': {'Approved chatbot entries'},
             'Content Editors': {'Scheduled content'}, 'Content Publishers': {'Scheduled content'},
             'Support Handlers': set(), 'Portal Managers': set(), 'Member Managers': set(), 'Membership Reviewers': set(), 'Dashboard Managers': set(),
-            'Document Reviewers': set(), 'Identity Reviewers': set(), 'App Text Editors': set(),
+            'Document Reviewers': set(), 'Identity Reviewers': set(), 'App Text Editors': set(), 'Payment Viewers': {'Payment refunds owed'},
         }
         for group, wanted in expected.items():
             seen = set(self.cards(self.staff(group))) & NEW_TITLES
@@ -133,6 +133,7 @@ class PermissionMatrixTests(OverviewBase):
                                 'chatbot.delete_knowledgeentry', 'chatbot.approve_knowledgeentry', 'chatbot.view_chatlog'},
         'Dashboard Managers': {'dashboard.view_dashboardsection', 'dashboard.change_dashboardsection'},
         'App Text Editors': {f'app_text.{a}_apptext' for a in ('view', 'add', 'change', 'delete')},
+        'Payment Viewers': {'payments.view_payment'},
         'Document Reviewers': {'member_documents.view_memberdocument', 'member_documents.download_memberdocument'},
         'Identity Reviewers': {'authentication.view_user', 'authentication.view_government_ids'},
         'Content Editors': {f'content.{a}_{m}' for a in ('view', 'add', 'change') for m in ('contentitem', 'contentcategory')},
@@ -165,6 +166,7 @@ class PermissionMatrixTests(OverviewBase):
             'suspend_member': {'Member Managers'}, 'run_scheme_sync': {'Scheme Reviewers'}, 'view_chatlog': {'Knowledge Approvers'},
             'download_memberdocument': {'Document Reviewers'}, 'view_government_ids': {'Identity Reviewers'}, 'view_memberdocument': {'Document Reviewers'}, 'delete_memberdocument': set(),
             'view_memberdocumentaccesslog': set(),
+            'view_payment': {'Payment Viewers'}, 'add_payment': set(), 'change_payment': set(), 'delete_payment': set(),
             'delete_user': set(), 'add_user': set(), 'view_group': set(), 'change_group': set(), 'add_group': set(), 'change_permission': set(),
         }
         for codename, groups in sensitive.items():
@@ -185,7 +187,7 @@ class PermissionMatrixTests(OverviewBase):
     def test_groups_do_not_reach_into_each_others_areas(self) -> None:
         areas = {'Member Managers': 'authentication', 'Membership Reviewers': 'membership', 'Scheme Reviewers': 'schemes', 'Knowledge Editors': 'chatbot',
                  'Knowledge Approvers': 'chatbot', 'Dashboard Managers': 'dashboard', 'Content Editors': 'content', 'Content Publishers': 'content',
-                 'Portal Managers': 'portals', 'Support Handlers': 'contact_admin', 'Document Reviewers': 'member_documents', 'Identity Reviewers': 'authentication', 'App Text Editors': 'app_text'}
+                 'Portal Managers': 'portals', 'Support Handlers': 'contact_admin', 'Document Reviewers': 'member_documents', 'Identity Reviewers': 'authentication', 'App Text Editors': 'app_text', 'Payment Viewers': 'payments'}
         for name, app in areas.items():
             self.assertEqual({p.split('.')[0] for p in self.granted(name)}, {app}, name)
 

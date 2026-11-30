@@ -66,6 +66,10 @@ GROUPS: dict[str, list[tuple[str, str]]] = {
         ('member_documents', 'view_memberdocument'),
         ('member_documents', 'download_memberdocument'),
     ],
+    # See every member's payments and refunds owed (read only: nothing can be added, edited, deleted or marked paid).
+    'Payment Viewers': [
+        ('payments', 'view_payment'),
+    ],
     # Write and edit the English and Hindi app text. Cannot touch members, content or anything else.
     'App Text Editors': [
         ('app_text', 'view_apptext'),

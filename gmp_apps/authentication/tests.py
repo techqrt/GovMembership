@@ -505,7 +505,7 @@ class AdminSetupTests(AdminManagementTestCase):
             'view_contactrequest', 'change_contactrequest', 'view_contactcategory', 'add_contactcategory',
             'change_contactcategory',
         })
-        self.assertEqual(Group.objects.count(), 13)
+        self.assertEqual(Group.objects.count(), 14)
 
     def test_admin_login_by_email_or_membership_id_staff_only(self) -> None:
         staff = self.staff('Member Managers')

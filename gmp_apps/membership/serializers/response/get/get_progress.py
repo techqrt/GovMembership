@@ -14,5 +14,7 @@ class ProgressResponseGetSerializer(serializers.Serializer):
     pendingReferrals = serializers.IntegerField()
     requiredReferrals = serializers.IntegerField()
     remainingReferrals = serializers.IntegerField()
+    eligibleToActivate = serializers.BooleanField(help_text='Enough verified referrals: the member may pay the activation fee')
+    activationAmount = serializers.CharField(help_text='Rupees, from the server')
     canApplyForPermanent = serializers.BooleanField()
     permanentApplication = ProgressApplicationSerializer(allow_null=True)

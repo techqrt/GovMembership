@@ -88,7 +88,7 @@ class Referral(models.Model):
         if referral is None:
             return
         referral.mark_verified()
-        Referral.promote_if_eligible(referral.referrer_id)
+        Referral.notify_if_eligible(referral.referrer_id)
 
     def mark_verified(self, reviewer: User | None = None) -> None:
         self.status = ReferralStatus.VERIFIED
@@ -123,7 +123,7 @@ class Referral(models.Model):
                 referral.save()
             elif referral.referred.email_verified or referral.referred.mobile_verified:
                 referral.mark_verified(reviewer=reviewer)
-                Referral.promote_if_eligible(referral.referrer_id)
+                Referral.notify_if_eligible(referral.referrer_id)
             else:
                 referral.status = ReferralStatus.PENDING
                 referral.reviewed_by, referral.reviewed_date_time = reviewer, timezone.now()
@@ -138,16 +138,24 @@ class Referral(models.Model):
         ).count()
 
     @staticmethod
-    def promote_if_eligible(referrer_id: int) -> bool:
-        """General -> Active at the configured number of verified referrals. Never touches Permanent."""
-        if Referral.verified_count(referrer_id) < Configurations.active_referrals_required:
+    def eligible_to_activate(user: User) -> bool:
+        """A General, active member with enough qualifying referrals may pay the activation fee."""
+        return (
+            user.is_active and user.membership_level == MembershipLevel.GENERAL
+            and Referral.verified_count(user.user_id) >= Configurations.active_referrals_required
+        )
+
+    @staticmethod
+    def notify_if_eligible(referrer_id: int) -> bool:
+        """Reaching the required referrals no longer changes the level (it takes the activation payment). It only makes the
+        member eligible, and tells them once. Returns True when the notice was sent now."""
+        user = User.objects.filter(user_id=referrer_id).first()
+        if user is None or not Referral.eligible_to_activate(user):
             return False
-        promoted = User.objects.filter(
-            user_id=referrer_id, is_active=True, membership_level=MembershipLevel.GENERAL,
-        ).update(membership_level=MembershipLevel.ACTIVE)
-        if promoted:
-            Notification.send(
-                referrer_id, NotificationKind.LEVEL_CHANGED, 'You are now an Active member',
-                'Your membership level changed from General to Active. You can now apply for Permanent membership.', 'membership', None,
-            )
-        return bool(promoted)
+        if Notification.objects.filter(user_id=referrer_id, kind=NotificationKind.ACTIVATION_ELIGIBLE).exists():
+            return False
+        Notification.send(
+            referrer_id, NotificationKind.ACTIVATION_ELIGIBLE, 'You can now activate your membership',
+            'You have enough verified referrals. Pay the one-time activation fee to become an Active member.', 'membership', None,
+        )
+        return True

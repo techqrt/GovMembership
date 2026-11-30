@@ -9,6 +9,7 @@ from gmp_apps.authentication.models import User
 from gmp_apps.contact_admin.models import ContactRequest
 from gmp_apps.chatbot.models import KnowledgeEntry
 from gmp_apps.content.models import ContentItem
+from gmp_apps.payments.models import Payment
 from gmp_apps.portals.models import ComplaintPortal
 from gmp.config import Configurations
 from gmp_apps.schemes.models import Scheme, SchemeSyncRun
@@ -60,6 +61,12 @@ def dashboard_callback(request: HttpRequest, context: dict[str, Any]) -> dict[st
             'title': 'Open contact requests',
             'value': ContactRequest.objects.filter(status='open').count(),
             'link': reverse('admin:contact_admin_contactrequest_changelist') + '?status__exact=open',
+        })
+    if user.has_perm('payments.view_payment'):
+        cards.append({
+            'title': 'Payment refunds owed',
+            'value': Payment.objects.filter(status='refund_owed').count(),
+            'link': reverse('admin:payments_payment_changelist') + '?status__exact=refund_owed',
         })
     if user.has_perm('chatbot.view_knowledgeentry'):
         cards.append({

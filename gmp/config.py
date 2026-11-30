@@ -73,6 +73,17 @@ class Configurations:
     content_image_max_bytes: int = config('CONTENT_IMAGE_MAX_BYTES', default=5_000_000, cast=int)
     referral_max_per_day: int = config('REFERRAL_MAX_PER_DAY', default=10, cast=int)
 
+    # Razorpay (payments). Secrets come only from the environment; empty means payments are switched off (503) and
+    # every webhook is refused. Amounts are in rupees and are worked out here, never taken from a client.
+    razorpay_key_id: str = config('RAZORPAY_KEY_ID', default='')
+    razorpay_key_secret: str = config('RAZORPAY_KEY_SECRET', default='')
+    razorpay_webhook_secret: str = config('RAZORPAY_WEBHOOK_SECRET', default='')
+    razorpay_currency: str = 'INR'
+    activation_amount_rupees: int = config('ACTIVATION_AMOUNT_RUPEES', default=100, cast=int)
+    # An unpaid order older than this counts as abandoned: it no longer blocks a new one.
+    payment_write_rate: str = config('PAYMENT_WRITE_RATE', default='20/min')
+    payment_pending_window_minutes: int = config('PAYMENT_PENDING_WINDOW_MINUTES', default=30, cast=int)
+
     access_token_minutes: int = config('ACCESS_TOKEN_MINUTES', default=15, cast=int)
     refresh_token_days: int = config('REFRESH_TOKEN_DAYS', default=7, cast=int)
 

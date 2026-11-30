@@ -15,6 +15,7 @@ from gmp_apps.common.exceptions.errors import NotFoundError
 from gmp_apps.membership.models import PermanentApplication, Referral, ReferralInvite
 from gmp_apps.membership.models.referral import ReferralStatus
 from gmp_apps.membership.tasks import expire_referral_invites
+from gmp_apps.notifications.models import Notification
 
 PASSWORD = 'Sunrise#Valley42'
 LOCMEM = 'gmp_apps.authentication.otp_delivery.LocMemOtpBackend'
@@ -119,13 +120,19 @@ class ReferralRegistrationTests(MembershipBaseTestCase):
 
 
 class PromotionTests(MembershipBaseTestCase):
-    def test_four_verified_stays_general_fifth_makes_active(self) -> None:
+    def test_four_verified_stays_general_fifth_makes_eligible_but_not_active(self) -> None:
         referrer = self.make_member()
         for index in range(4):
             self.register_referred(referrer.referral_code, email=f'r{index}@example.com')
         self.assertEqual(self.level(referrer), 'general')
+        self.assertFalse(Notification.objects.filter(user=referrer, kind='activation_eligible').exists())
         self.register_referred(referrer.referral_code, email='r4@example.com')
-        self.assertEqual(self.level(referrer), 'active')
+        # Rule change (PAY1): five referrals only make the member eligible. The level changes when the Rs 100 payment settles.
+        self.assertEqual(self.level(referrer), 'general')
+        self.assertEqual(Notification.objects.filter(user=referrer, kind='activation_eligible').count(), 1)
+        self.assertTrue(Referral.eligible_to_activate(User.objects.get(pk=referrer.pk)))
+        progress = self.as_user(referrer).get('/membership/progress/get/').json()['data']
+        self.assertTrue(progress['eligibleToActivate'])
 
     def test_unverified_registrations_do_not_count(self) -> None:
         referrer = self.make_member()
@@ -141,7 +148,7 @@ class PromotionTests(MembershipBaseTestCase):
             self.verified_referral(referrer)
         extra = self.verified_referral(referrer)
         User.objects.filter(pk=extra.referred_id).update(is_active=False)
-        self.assertFalse(Referral.promote_if_eligible(referrer.user_id))
+        self.assertFalse(Referral.notify_if_eligible(referrer.user_id))
         self.assertEqual(self.level(referrer), 'general')
 
     def test_progress_endpoint_and_link_clicks_grant_nothing(self) -> None:
@@ -155,21 +162,23 @@ class PromotionTests(MembershipBaseTestCase):
         permanent = self.make_member(level='permanent')
         for _ in range(6):
             self.verified_referral(permanent)
-        self.assertFalse(Referral.promote_if_eligible(permanent.user_id))
+        self.assertFalse(Referral.notify_if_eligible(permanent.user_id))
         self.assertEqual(self.level(permanent), 'permanent')
 
-    def test_active_never_becomes_permanent_automatically(self) -> None:
+    def test_many_referrals_never_make_anyone_active_or_permanent_by_themselves(self) -> None:
         referrer = self.make_member()
         for index in range(8):
             self.register_referred(referrer.referral_code, email=f'm{index}@example.com')
-        self.assertEqual(self.level(referrer), 'active')
+        self.assertEqual(self.level(referrer), 'general')
+        self.assertEqual(Notification.objects.filter(user=referrer, kind='activation_eligible').count(), 1)   # told once, not eight times
 
     def test_threshold_is_configurable(self) -> None:
         referrer = self.make_member()
         with mock.patch.object(Configurations, 'active_referrals_required', 2):
             for index in range(2):
                 self.register_referred(referrer.referral_code, email=f't{index}@example.com')
-        self.assertEqual(self.level(referrer), 'active')
+        self.assertEqual(self.level(referrer), 'general')
+        self.assertTrue(Notification.objects.filter(user=referrer, kind='activation_eligible').exists())
 
 
 class FraudCheckTests(MembershipBaseTestCase):
@@ -517,7 +526,7 @@ class ReferralInviteTests(InviteHelpers, MembershipBaseTestCase):
         self.assertEqual(Referral.objects.get(referred=invitee).status, 'flagged')
         self.assertEqual(Referral.verified_count(referrer.user_id), 0)
 
-    def test_five_invited_people_registering_and_verifying_make_referrer_active(self) -> None:
+    def test_five_invited_people_registering_and_verifying_make_referrer_eligible(self) -> None:
         referrer = self.make_member()
         for index in range(5):
             self.refer(referrer, full_name=f'Person {index}', email=f'inv{index}@example.com')
@@ -525,7 +534,8 @@ class ReferralInviteTests(InviteHelpers, MembershipBaseTestCase):
             self.register_plain(email=f'inv{index}@example.com')
         self.assertEqual(self.level(referrer), 'general')
         self.register_plain(email='inv4@example.com')
-        self.assertEqual(self.level(referrer), 'active')
+        self.assertEqual(self.level(referrer), 'general')   # eligible now; Active only after the payment settles
+        self.assertTrue(Referral.eligible_to_activate(User.objects.get(pk=referrer.pk)))
 
     def test_inviting_never_promotes_by_itself(self) -> None:
         referrer = self.make_member()
@@ -782,7 +792,7 @@ class ReferralAdminReviewTests(ReviewAdminBase):
         self.assertContains(page, 'same IP')
         self.assertContains(page, '10.1.2.3')
 
-    def test_approve_verified_referred_counts_and_promotes_at_five(self) -> None:
+    def test_approve_verified_referred_counts_and_makes_eligible_at_five(self) -> None:
         referrer = self.make_member()
         for _ in range(4):
             self.verified_referral(referrer)
@@ -790,7 +800,8 @@ class ReferralAdminReviewTests(ReviewAdminBase):
         self.decide(self.url(referral), 'approve', 'Looks fine')
         referral.refresh_from_db()
         self.assertEqual((referral.status, referral.reviewed_by_id), ('verified', self.staff.user_id))
-        self.assertEqual(self.level(referrer), 'active')
+        self.assertEqual(self.level(referrer), 'general')
+        self.assertTrue(Referral.eligible_to_activate(User.objects.get(pk=referrer.pk)))
 
     def test_approve_unverified_referred_goes_back_to_pending(self) -> None:
         referral = self.flagged(verified_contact=False)

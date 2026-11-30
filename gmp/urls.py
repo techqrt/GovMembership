@@ -20,6 +20,7 @@ urlpatterns = [
     path('app_text/', include('gmp_apps.app_text.urls')),
     path('chatbot/', include('gmp_apps.chatbot.urls')),
     path('member_documents/', include('gmp_apps.member_documents.urls')),
+    path('payments/', include('gmp_apps.payments.urls')),
 ]
 
 # Development only: in production the web server (nginx etc.) serves MEDIA_ROOT at MEDIA_URL.

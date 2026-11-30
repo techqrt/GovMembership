@@ -30,6 +30,8 @@ class MembershipSectionData(serializers.Serializer):
     pendingReferrals = serializers.IntegerField()
     requiredReferrals = serializers.IntegerField()
     remainingReferrals = serializers.IntegerField()
+    eligibleToActivate = serializers.BooleanField()
+    activationAmount = serializers.CharField()
     canApplyForPermanent = serializers.BooleanField()
     permanentApplication = PermanentApplicationBrief(allow_null=True, help_text='Latest application, null when none')
 

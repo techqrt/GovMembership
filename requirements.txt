@@ -31,6 +31,7 @@ python-dateutil==2.9.0.post0
 python-decouple==3.8
 redis==8.1.0
 referencing==0.37.0
+razorpay==2.0.1
 rpds-py==2026.9.1
 six==1.17.0
 sqlparse==0.6.1

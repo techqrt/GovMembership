@@ -8,6 +8,8 @@ class NotificationKind(models.TextChoices):
     LEVEL_CHANGED = 'level_changed', 'Membership level changed'
     APPLICATION_DECIDED = 'application_decided', 'Permanent application decided'
     SUPPORT_UPDATE = 'support_update', 'Support request updated'
+    ACTIVATION_ELIGIBLE = 'activation_eligible', 'Eligible to activate'
+    PAYMENT_UPDATE = 'payment_update', 'Payment update'
 
 
 class Notification(models.Model):

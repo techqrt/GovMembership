@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     'gmp_apps.app_text',
     'gmp_apps.chatbot',
     'gmp_apps.member_documents',
+    'gmp_apps.payments',
 ]
 
 MIDDLEWARE = [
@@ -125,7 +126,8 @@ REST_FRAMEWORK = {
                                'member_document_upload': Configurations.member_document_upload_rate,
                                'app_text': Configurations.app_text_rate,
                                'contact_submit': Configurations.contact_public_submit_rate,
-                               'contact_category': Configurations.contact_public_category_rate},
+                               'contact_category': Configurations.contact_public_category_rate,
+                               'payment_write': Configurations.payment_write_rate},
     'EXCEPTION_HANDLER': 'gmp_apps.common.exception_handler.api_exception_handler',
 }
 

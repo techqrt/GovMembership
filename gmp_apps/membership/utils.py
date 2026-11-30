@@ -95,6 +95,9 @@ class MembershipUtils:
             'pendingReferrals': pending,
             'requiredReferrals': required,
             'remainingReferrals': max(required - verified, 0),
+            # Reaching the required referrals only makes the member eligible: the level changes when the activation payment settles.
+            'eligibleToActivate': Referral.eligible_to_activate(user),
+            'activationAmount': f'{Configurations.activation_amount_rupees:.2f}',
             'canApplyForPermanent': user.membership_level == 'active' and not has_open,
             'permanentApplication': {'applicationId': latest.application_id, 'status': latest.status} if latest else None,
         }
