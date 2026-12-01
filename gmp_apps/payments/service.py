@@ -80,7 +80,9 @@ class PaymentService:
         required = Configurations.active_referrals_required
         already_active = user.membership_level != MembershipLevel.GENERAL
         eligible = PaymentService.activation_blocker(user) is None
-        if eligible:
+        if paid and not already_active:
+            message = 'Your activation payment was received, but your membership is not Active. Please contact support.'
+        elif eligible:
             message = 'You are eligible. Pay the one-time activation fee to become an Active member.'
         elif already_active:
             message = 'You are already an Active member.' if paid or user.membership_level == MembershipLevel.ACTIVE else 'You already hold a higher membership level.'
