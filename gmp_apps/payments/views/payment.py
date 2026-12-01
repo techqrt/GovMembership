@@ -1,4 +1,6 @@
 import logging
+import time
+from typing import Any
 
 import razorpay
 from rest_framework import status
@@ -82,10 +84,11 @@ class PaymentView:
             logger.warning('Payment %s: signature verification failed', payment.payment_id)
             raise ValueError(Constants.payment_signature_invalid)
         try:
-            gateway_payment = client.payment.fetch(params.razorpay_payment_id)
-            gateway_order = client.order.fetch(payment.gateway_order_id)
+            gateway_payment, gateway_order, settling = self._lookup_waiting_for_capture(client, payment, params.razorpay_payment_id)
         except (razorpay.errors.BadRequestError, razorpay.errors.ServerError, razorpay.errors.GatewayError):
             raise ValueError(Constants.payment_verification_mismatch)
+        if settling:   # the right payment on our order, only not captured yet: say so, the server applies it once it is captured
+            raise ValueError(Constants.payment_pending_capture)
         expected = payment.amount_paise
         valid = (
             gateway_payment.get('order_id') == payment.gateway_order_id
@@ -102,6 +105,23 @@ class PaymentView:
         if outcome not in (APPLIED, ALREADY_APPLIED):
             raise ValueError(Constants.payment_not_applied)
         return Response(Utils.success_response_data(message=Constants.payment_verified))
+
+    @staticmethod
+    def _lookup_waiting_for_capture(client: Any, payment: Payment, gateway_payment_id: str) -> tuple[dict, dict, bool]:
+        """Ask Razorpay about the payment and the order. A payment for OUR order that is only `authorized` (or captured but
+        the order not yet `paid`) is given a few seconds to be captured, because Razorpay may capture just after Checkout
+        returns. Returns (payment, order, still_settling). Nothing is trusted or applied before the checks in the caller."""
+        deadline = time.monotonic() + max(Configurations.payment_verify_capture_wait_seconds, 0)
+        while True:
+            gateway_payment = client.payment.fetch(gateway_payment_id)
+            gateway_order = client.order.fetch(payment.gateway_order_id)
+            settling = gateway_payment.get('order_id') == payment.gateway_order_id and (
+                gateway_payment.get('status') == 'authorized'
+                or (gateway_payment.get('status') == 'captured' and gateway_order.get('status') != 'paid')
+            )
+            if not settling or time.monotonic() >= deadline:
+                return gateway_payment, gateway_order, settling
+            time.sleep(Configurations.payment_verify_capture_poll_seconds)
 
     @Common().exception_handler
     def get_all_extract(self, params: GetAll) -> Response:

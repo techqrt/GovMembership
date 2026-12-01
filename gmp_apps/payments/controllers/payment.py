@@ -94,7 +94,10 @@ class PaymentViewController:
             'after a successful payment. The server checks the signature and asks Razorpay whether the payment was '
             'captured for exactly this order and amount, then applies it. The membership becomes Active only here (or by '
             'the signed webhook), never by the app saying so. Another member\'s order is 404. If the payment cannot be '
-            'applied (for example the member is no longer eligible) it is refunded and the level does not change.'
+            'applied (for example the member is no longer eligible) it is refunded and the level does not change. If Razorpay has the '
+            'payment but has not captured it yet, the call waits up to about 6 seconds for the capture; if it is still not captured it answers 400 '
+            '"Your payment was received and is being confirmed. Please check again in a moment" (call verify again or re-read progress; the '
+            'server also applies it on its own).'
         ),
         request=VerifyPaymentRequestSerializer,
         responses={**SwaggerPage.response(description='Payment verified successfully'), 404: ApiErrorSerializer},

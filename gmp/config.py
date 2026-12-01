@@ -90,6 +90,9 @@ class Configurations:
     payment_reconcile_interval_minutes: int = config('PAYMENT_RECONCILE_INTERVAL_MINUTES', default=10, cast=int)
     payment_reconcile_min_age_minutes: int = config('PAYMENT_RECONCILE_MIN_AGE_MINUTES', default=5, cast=int)
     payment_reconcile_max_age_hours: int = config('PAYMENT_RECONCILE_MAX_AGE_HOURS', default=48, cast=int)
+    # Razorpay can capture a moment AFTER Checkout returns, so verify waits briefly for it (0 switches the wait off).
+    payment_verify_capture_wait_seconds: int = config('PAYMENT_VERIFY_CAPTURE_WAIT_SECONDS', default=6, cast=int)
+    payment_verify_capture_poll_seconds: float = config('PAYMENT_VERIFY_CAPTURE_POLL_SECONDS', default=1.0, cast=float)
     payment_write_rate: str = config('PAYMENT_WRITE_RATE', default='20/min')
     payment_pending_window_minutes: int = config('PAYMENT_PENDING_WINDOW_MINUTES', default=30, cast=int)
 

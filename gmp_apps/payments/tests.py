@@ -53,6 +53,9 @@ class PaymentBase(APITestCase):
             patcher = mock.patch.object(target, value[0], value[1])
             patcher.start()
             self.addCleanup(patcher.stop)
+        wait = mock.patch.object(Configurations, 'payment_verify_capture_wait_seconds', 0)   # tests never really wait; the wait has its own tests
+        wait.start()
+        self.addCleanup(wait.stop)
         gateway = mock.patch.object(RazorpayGateway, 'get_client', return_value=self.client_fake)
         gateway.start()
         self.addCleanup(gateway.stop)

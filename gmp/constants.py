@@ -75,6 +75,7 @@ class Constants:
     payment_gateway_unavailable = 'The payment service is unavailable. Please try again in a few minutes'
     payment_signature_invalid = 'Payment could not be verified'
     payment_verification_mismatch = 'Payment could not be confirmed with the payment service'
+    payment_pending_capture = 'Your payment was received and is being confirmed. Please check again in a moment'
     payment_not_verifiable = 'This payment can no longer be verified'
     payment_not_applied = 'The payment could not be applied to your membership. If money was taken it will be refunded'
     activation_already_active = 'You are already an Active member. No payment is needed'
